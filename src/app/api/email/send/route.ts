@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
+import { getAuthUser, isAuthenticated } from '@/lib/auth';
 import { db } from '@/lib/db';
 
 export async function POST(request: NextRequest) {
   try {
-    const { userId } = await auth();
-    if (!userId) {
+    const authenticated = await isAuthenticated();
+    if (!authenticated) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const user = await getAuthUser();
+    if (!user) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
     const body = await request.json();
@@ -24,7 +29,7 @@ export async function POST(request: NextRequest) {
       // Update message status if leadId provided
       if (leadId) {
         await db.message.updateMany({
-          where: { leadId, userId },
+          where: { leadId, userId: user.id },
           data: { status: 'sent', sentAt: new Date() },
         });
       }
@@ -55,7 +60,7 @@ export async function POST(request: NextRequest) {
     // Update message status
     if (leadId) {
       await db.message.updateMany({
-        where: { leadId, userId },
+        where: { leadId, userId: user.id },
         data: { status: 'sent', sentAt: new Date() },
       });
     }

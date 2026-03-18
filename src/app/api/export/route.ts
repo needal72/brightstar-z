@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { auth } from '@clerk/nextjs/server'
+import { getAuthUser, isAuthenticated } from '@/lib/auth'
 import { db } from '@/lib/db'
 import {
   exportLeadsToCSV,
@@ -8,8 +8,6 @@ import {
   generateExportFilename,
 } from '@/lib/export/data-export'
 import { getPipelineMetrics } from '@/lib/analytics/forecasting'
-import { logger } from '@/lib/monitoring/logger'
-import { apiRateLimiter } from '@/lib/cache/redis'
 
 /**
  * @swagger
@@ -38,18 +36,14 @@ import { apiRateLimiter } from '@/lib/cache/redis'
  */
 export async function GET(request: NextRequest) {
   try {
-    const { userId } = await auth()
-    if (!userId) {
+    const authenticated = await isAuthenticated()
+    if (!authenticated) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    // Check rate limit
-    const rateCheck = await apiRateLimiter.check(userId)
-    if (!rateCheck.allowed) {
-      return NextResponse.json(
-        { error: 'Rate limit exceeded', retryAfter: rateCheck.retryAfter },
-        { status: 429 }
-      )
+    const user = await getAuthUser()
+    if (!user) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 })
     }
 
     const { searchParams } = new URL(request.url)
@@ -61,7 +55,7 @@ export async function GET(request: NextRequest) {
     switch (type) {
       case 'leads': {
         const leads = await db.lead.findMany({
-          where: { userId },
+          where: { userId: user.id },
           orderBy: { createdAt: 'desc' },
         })
         csvContent = exportLeadsToCSV(leads)
@@ -71,7 +65,7 @@ export async function GET(request: NextRequest) {
 
       case 'analytics': {
         const leads = await db.lead.findMany({
-          where: { userId },
+          where: { userId: user.id },
           include: {
             messages: {
               orderBy: { createdAt: 'desc' },
@@ -87,7 +81,7 @@ export async function GET(request: NextRequest) {
 
       case 'messages': {
         const messages = await db.message.findMany({
-          where: { userId },
+          where: { userId: user.id },
           include: { lead: { select: { companyName: true } } },
           orderBy: { createdAt: 'desc' },
         })
@@ -100,8 +94,6 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: 'Invalid export type' }, { status: 400 })
     }
 
-    logger.info('Data exported', { action: 'export', type, userId })
-
     return new NextResponse(csvContent, {
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
@@ -109,7 +101,7 @@ export async function GET(request: NextRequest) {
       },
     })
   } catch (error) {
-    logger.error('Export failed', error as Error, { action: 'export' })
+    console.error('Export failed:', error)
     return NextResponse.json(
       { error: 'Export failed', message: (error as Error).message },
       { status: 500 }

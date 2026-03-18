@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
+import { isAuthenticated } from '@/lib/auth';
 import { discoverySchema, sanitizeObject } from '@/lib/validation';
 import { MOCK_LEADS } from '@/lib/apis/mock-data';
 
 // POST to discover leads
 export async function POST(request: NextRequest) {
   try {
-    const { userId } = await auth();
-    if (!userId) {
+    const authenticated = await isAuthenticated();
+    if (!authenticated) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 

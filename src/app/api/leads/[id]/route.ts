@@ -1,26 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
+import { getAuthUser, isAuthenticated } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { stageUpdateSchema, sanitizeObject } from '@/lib/validation';
-
-// Helper to get user
-async function getUser(clerkId: string) {
-  let user = await db.user.findUnique({
-    where: { clerkId },
-  });
-
-  if (!user) {
-    user = await db.user.create({
-      data: {
-        clerkId,
-        email: 'user@example.com',
-        role: 'user',
-      },
-    });
-  }
-
-  return user;
-}
 
 // GET /api/leads/[id] - Get a single lead
 export async function GET(
@@ -28,12 +9,16 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { userId } = await auth();
-    if (!userId) {
+    const authenticated = await isAuthenticated();
+    if (!authenticated) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const user = await getUser(userId);
+    const user = await getAuthUser();
+    if (!user) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+
     const { id } = await params;
 
     const lead = await db.lead.findFirst({
@@ -65,12 +50,16 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { userId } = await auth();
-    if (!userId) {
+    const authenticated = await isAuthenticated();
+    if (!authenticated) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const user = await getUser(userId);
+    const user = await getAuthUser();
+    if (!user) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+
     const { id } = await params;
     const body = await request.json();
     const sanitizedBody = sanitizeObject(body);
@@ -133,12 +122,16 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { userId } = await auth();
-    if (!userId) {
+    const authenticated = await isAuthenticated();
+    if (!authenticated) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const user = await getUser(userId);
+    const user = await getAuthUser();
+    if (!user) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+
     const { id } = await params;
 
     // Check if lead exists and belongs to user

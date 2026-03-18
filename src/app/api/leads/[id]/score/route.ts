@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
+import { getAuthUser, isAuthenticated } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { scoringSchema } from '@/lib/validation';
 
@@ -23,24 +23,14 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { userId } = await auth();
-    if (!userId) {
+    const authenticated = await isAuthenticated();
+    if (!authenticated) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Get user
-    let user = await db.user.findUnique({
-      where: { clerkId: userId },
-    });
-
+    const user = await getAuthUser();
     if (!user) {
-      user = await db.user.create({
-        data: {
-          clerkId: userId,
-          email: 'user@example.com',
-          role: 'user',
-        },
-      });
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
     const { id } = await params;
