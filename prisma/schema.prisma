@@ -1,0 +1,161 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// User model for authentication (Clerk)
+model User {
+  id            String      @id @default(cuid())
+  clerkId       String      @unique // Clerk authentication ID
+  email         String      @unique
+  name          String?
+  imageUrl      String?
+  role          String      @default("user") // user, admin, sales_rep
+  lastLoginAt   DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  leads         Lead[]
+  auditLogs     AuditLog[]
+  activities    Activity[]
+
+  @@index([clerkId])
+  @@index([email])
+}
+
+// Lead model for CRM
+model Lead {
+  id              String      @id @default(cuid())
+  userId          String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyName     String
+  contactName     String
+  email           String?
+  phone           String?
+  location        String
+  country         String     // Bahrain, KSA, UAE, Oman, Qatar
+  industryType    String     // Developer, Port Authority, Marine Contractor, Private Owner
+  category        String     // Private/Residential, Commercial Marina, Barge Service
+  projectScale    String     // Small, Medium, Large
+  score           Int        @default(0)
+  painPoints      String?    // JSON array of pain points
+  discoverySource String     // LinkedIn, Google Maps, Construction News, Manual, Apollo
+  stage           String     @default("New Lead")
+  notes           String?
+  estimatedValue  Float?
+  winProbability  Float?     // 0.0 to 1.0 - calculated probability of winning
+  lastContactAt   DateTime?
+  nextFollowUpAt  DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  messages        Message[]
+  activities      Activity[]
+
+  @@index([userId])
+  @@index([stage])
+  @@index([country])
+  @@index([score])
+  @@index([createdAt])
+}
+
+// Message model for outreach tracking
+model Message {
+  id            String    @id @default(cuid())
+  leadId        String
+  lead          Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  userId        String
+  content       String
+  messageType   String    // Initial Outreach, Follow-up, Proposal
+  channel       String    @default("email") // email, linkedin, manual
+  status        String    @default("draft") // draft, sent, delivered, opened, replied, bounced
+  sentAt        DateTime?
+  deliveredAt   DateTime?
+  openedAt      DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([leadId])
+  @@index([userId])
+  @@index([status])
+}
+
+// Activity model for tracking all lead interactions
+model Activity {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leadId      String?
+  lead        Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  type        String    // created, updated, scored, emailed, called, noted, stage_changed
+  description String
+  metadata    String?   // JSON for additional data
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@index([leadId])
+  @@index([createdAt])
+}
+
+// AuditLog model for compliance and tracking
+model AuditLog {
+  id          String    @id @default(cuid())
+  userId      String?
+  user        User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action      String    // create, update, delete, login, logout
+  entityType  String    // Lead, Message, User
+  entityId    String?
+  details     String?   // JSON
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@index([entityType])
+  @@index([createdAt])
+}
+
+// ApiKey model for external service credentials (admin managed)
+model ApiKey {
+  id          String    @id @default(cuid())
+  service     String    @unique // linkedin, google_places, apollo, meed
+  apiKey      String    // Encrypted
+  isActive    Boolean   @default(true)
+  lastUsedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+// RateLimit model for tracking API usage
+model RateLimit {
+  id          String    @id @default(cuid())
+  identifier  String    @unique // user_id or IP address
+  count       Int       @default(0)
+  resetAt     DateTime
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([identifier])
+  @@index([resetAt])
+}
+
+// DealForecast model for pipeline analytics
+model DealForecast {
+  id              String    @id @default(cuid())
+  userId          String
+  month           String    // YYYY-MM format
+  totalPipeline   Float     @default(0)
+  weightedPipeline Float    @default(0)
+  expectedDeals   Int       @default(0)
+  winRate         Float     @default(0)
+  avgDealSize     Float     @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([userId, month])
+  @@index([userId])
+}

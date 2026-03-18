@@ -1,0 +1,65 @@
+# BrightStar Marine Engineering Sales Agent
+# Docker Compose Configuration
+
+version: '3.8'
+
+services:
+  # Main Application
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: brightstar-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://brightstar:password@postgres:5432/brightstar
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - brightstar-network
+    volumes:
+      - app-data:/app/data
+
+  # PostgreSQL Database (Production)
+  postgres:
+    image: postgres:16-alpine
+    container_name: brightstar-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: brightstar
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: brightstar
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - brightstar-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U brightstar"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis for caching and rate limiting (Optional)
+  redis:
+    image: redis:7-alpine
+    container_name: brightstar-redis
+    restart: unless-stopped
+    networks:
+      - brightstar-network
+    volumes:
+      - redis-data:/data
+
+networks:
+  brightstar-network:
+    driver: bridge
+
+volumes:
+  app-data:
+  postgres-data:
+  redis-data:
